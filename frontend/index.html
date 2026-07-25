@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESG Ledger — ask your reports</title>
+<style>
+  :root {
+    --ink: #0F1B1A;
+    --ink-soft: #16241F;
+    --parchment: #E9E4D6;
+    --sage: #7F9B8C;
+    --sage-dim: #506358;
+    --seal: #C9A24B;
+    --seal-dim: #8A7233;
+    --danger: #B5654A;
+    --font-display: "Source Serif 4", Georgia, serif;
+    --font-body: "Inter", -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--parchment);
+    font-family: var(--font-body);
+    min-height: 100vh;
+  }
+
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+
+  header {
+    border-bottom: 1px solid var(--sage-dim);
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--sage);
+    margin: 0 0 8px;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: 34px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    line-height: 1.15;
+  }
+
+  .sub {
+    color: var(--sage);
+    font-size: 15px;
+    max-width: 52ch;
+    line-height: 1.5;
+  }
+
+  .companies {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 24px 0 28px;
+  }
+
+  .company-pill {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 6px 12px;
+    border-radius: 3px;
+    border: 1px solid var(--sage-dim);
+    background: transparent;
+    color: var(--sage);
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .company-pill:hover { border-color: var(--seal); color: var(--seal); }
+  .company-pill.active { border-color: var(--seal); color: var(--seal); background: rgba(201,162,75,0.08); }
+
+  form {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 40px;
+  }
+
+  input[type="text"] {
+    flex: 1;
+    background: var(--ink-soft);
+    border: 1px solid var(--sage-dim);
+    border-radius: 4px;
+    color: var(--parchment);
+    padding: 14px 16px;
+    font-size: 15px;
+    font-family: var(--font-body);
+  }
+  input[type="text"]:focus {
+    outline: none;
+    border-color: var(--seal);
+  }
+
+  button[type="submit"] {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    background: var(--seal);
+    color: var(--ink);
+    border: none;
+    border-radius: 4px;
+    padding: 0 22px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button[type="submit"]:disabled { background: var(--sage-dim); cursor: wait; }
+
+  .entry {
+    margin-bottom: 36px;
+    padding-bottom: 32px;
+    border-bottom: 1px dashed var(--sage-dim);
+  }
+
+  .question {
+    font-family: var(--font-display);
+    font-size: 20px;
+    margin-bottom: 14px;
+    color: var(--parchment);
+  }
+
+  .answer {
+    line-height: 1.65;
+    font-size: 15.5px;
+    white-space: pre-wrap;
+    margin-bottom: 16px;
+  }
+
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .source-seal {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--seal);
+    border: 1px solid var(--seal-dim);
+    border-radius: 999px;
+    padding: 4px 10px;
+    cursor: pointer;
+    background: rgba(201,162,75,0.06);
+  }
+  .source-seal:hover { background: rgba(201,162,75,0.15); }
+
+  .source-detail {
+    display: none;
+    margin-top: 10px;
+    padding: 12px 14px;
+    background: var(--ink-soft);
+    border-left: 2px solid var(--seal-dim);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--sage);
+    line-height: 1.6;
+  }
+  .source-detail.open { display: block; }
+
+  .empty-state {
+    color: var(--sage-dim);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    text-align: center;
+    padding: 40px 0;
+  }
+
+  .error {
+    color: var(--danger);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Grounded Q&amp;A · 7 sustainability reports</p>
+    <h1>ESG Ledger</h1>
+    <p class="sub">Ask a question about any company's climate targets and disclosures. Every claim is traced back to the exact report and passage it came from — nothing here is answered from memory.</p>
+  </header>
+
+  <div class="companies" id="companies"></div>
+
+  <form id="ask-form">
+    <input type="text" id="question" placeholder="e.g. What is Sasol's emissions reduction target?" autocomplete="off" />
+    <button type="submit" id="submit-btn">Ask</button>
+  </form>
+
+  <div id="results">
+    <p class="empty-state">Ask a question above, or tap a company to scope your search to just that report.</p>
+  </div>
+</div>
+
+<script>
+  // point this at your deployed Render API URL
+  const API_BASE = "https://your-app-name.onrender.com";
+
+  let activeCompany = null;
+  const resultsEl = document.getElementById("results");
+  const companiesEl = document.getElementById("companies");
+  const form = document.getElementById("ask-form");
+  const input = document.getElementById("question");
+  const submitBtn = document.getElementById("submit-btn");
+
+  async function loadCompanies() {
+    try {
+      const res = await fetch(`${API_BASE}/companies`);
+      const companies = await res.json();
+      companiesEl.innerHTML = companies.map(name =>
+        `<button class="company-pill" data-name="${name}">${name.replace(/\.pdf$/i, "")}</button>`
+      ).join("");
+      companiesEl.querySelectorAll(".company-pill").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const isActive = btn.classList.contains("active");
+          companiesEl.querySelectorAll(".company-pill").forEach(b => b.classList.remove("active"));
+          if (isActive) {
+            activeCompany = null;
+          } else {
+            btn.classList.add("active");
+            activeCompany = btn.dataset.name;
+          }
+        });
+      });
+    } catch (e) {
+      companiesEl.innerHTML = `<p class="error">Could not reach the API at ${API_BASE} — is it deployed and awake?</p>`;
+    }
+  }
+
+  function renderEntry(question, answer, sources) {
+    if (resultsEl.querySelector(".empty-state")) resultsEl.innerHTML = "";
+
+    const entry = document.createElement("div");
+    entry.className = "entry";
+
+    const sourcesHtml = sources.map((s, i) => `
+      <span class="source-seal" data-idx="${i}">${s.source.replace(/\.pdf$/i, "")} · chunk ${s.chunk_id}</span>
+    `).join("");
+
+    entry.innerHTML = `
+      <div class="question">${question}</div>
+      <div class="answer">${answer}</div>
+      <div class="sources">${sourcesHtml}</div>
+    `;
+
+    entry.querySelectorAll(".source-seal").forEach((seal, i) => {
+      const detail = document.createElement("div");
+      detail.className = "source-detail";
+      detail.textContent = `similarity score: ${sources[i].score.toFixed(3)}`;
+      seal.after(detail);
+      seal.addEventListener("click", () => detail.classList.toggle("open"));
+    });
+
+    resultsEl.prepend(entry);
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Asking…";
+
+    try {
+      const res = await fetch(`${API_BASE}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, company: activeCompany }),
+      });
+      if (!res.ok) throw new Error(`API returned ${res.status}`);
+      const data = await res.json();
+      renderEntry(question, data.answer, data.sources);
+      input.value = "";
+    } catch (err) {
+      renderEntry(question, `Something went wrong reaching the API: ${err.message}`, []);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Ask";
+    }
+  });
+
+  loadCompanies();
+</script>
+</body>
+</html>

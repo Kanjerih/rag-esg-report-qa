@@ -1,0 +1,18 @@
+# raw PDFs stay local -- keep the repo lean, and these are your own
+# source documents, not something that needs to live in git history
+data/raw/*.pdf
+
+# the built index (chunks.json + embeddings.npy) DOES get committed --
+# it's small (~1-2MB for this dataset) and Render needs it at build time
+# unless you set up a separate build step to regenerate it in CI
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# never commit real secrets
+.env
+
+venv/
+.venv/
