@@ -13,7 +13,7 @@ including the mistakes I found along the way and what I decided to do
 about each one.
 
 **Live demo:** [kanjerih.github.io/rag-esg-report-qa](https://kanjerih.github.io/rag-esg-report-qa)
-**API:** [rag-esg-report-qa.onrender.com](https://rag-esg-report-qa.onrender.com)
+**API:** [rag-esg-report-qa.onrender.com](https://rag-esg-report-qa.onrender.com/docs)
 
 ## Architecture
 
