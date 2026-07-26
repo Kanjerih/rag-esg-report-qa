@@ -3,13 +3,17 @@
 Retrieval-augmented Q&A over corporate ESG/sustainability reports. Ask a
 question about any company's climate targets and get an answer grounded
 in the actual report text, with citations back to the exact source chunk
-— not answered from the model's general knowledge.
+-- not answered from the model's general knowledge.
 
-Built as the productionized version of a notebook prototype where every
-design decision (chunking, balanced retrieval, company auto-detection,
-the eval set) was proven out first before being moved here. See the
-`docs/decisions.md`-style comments in each module for why things are
-built the way they are.
+I built this as the productionized version of a notebook prototype, where
+I proved out every design decision first (chunking, balanced retrieval,
+company auto-detection, the eval set) before moving any of it here. The
+comments in each module explain why things are built the way they are,
+including the mistakes I found along the way and what I decided to do
+about each one.
+
+**Live demo:** [kanjerih.github.io/rag-esg-report-qa](https://kanjerih.github.io/rag-esg-report-qa)
+**API:** [rag-esg-report-qa.onrender.com](https://rag-esg-report-qa.onrender.com)
 
 ## Architecture
 
@@ -20,14 +24,14 @@ src/
 ├── chunking.py       plain text -> overlapping chunks (+ a documented, deliberately
 │                     NOT-fixed limitation around TOC-style noise)
 ├── embedding.py      chunks -> vectors, saved to / loaded from disk
-├── build_index.py    the "training" step -- run this whenever data/raw/ changes
+├── build_index.py    the "training" step -- I run this whenever data/raw/ changes
 ├── retrieval.py       plain / balanced / auto-routed ("smart") retrieval
 ├── generation.py       retrieved chunks + question -> grounded answer via Claude
 ├── eval.py             hand-verified test questions + accuracy check
 └── api.py               FastAPI app tying it all together
 
 tests/                unit tests using fake vectors -- no real PDFs or API key needed
-frontend/index.html    static UI for GitHub Pages, calls the deployed API
+docs/index.html        static frontend, served via GitHub Pages, calls the deployed API
 ```
 
 ## Local setup
@@ -39,22 +43,24 @@ pip install -r requirements.txt
 pip install -r requirements-dev.txt   # for running tests/lint locally
 ```
 
-Put your PDFs in `data/raw/`, then build the index:
+Drop your PDFs in `data/raw/`, then build the index:
 
 ```bash
 python -m src.build_index
 ```
 
 This creates `data/index/chunks.json` and `data/index/embeddings.npy`.
-Re-run it any time you add/change PDFs.
+I re-run this any time I add or change a PDF.
 
-Set your API key (never commit it):
+Set your API key (never commit it -- I learned this the hard way going
+back and forth between Git Bash and Jupyter, where the key wasn't shared
+between the two environments):
 
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
-Run the eval set to sanity-check everything works end to end:
+Run the eval set to sanity-check everything still works end to end:
 
 ```bash
 python -m src.eval
@@ -82,45 +88,83 @@ pytest tests/ -v
 ruff check src/ tests/
 ```
 
-Tests use hand-built fake vectors instead of the real embedding model, so
-they run fast and don't need your PDFs or an API key — same reasoning as
-the fraud-detection project's synthetic test data.
+My tests use hand-built fake vectors instead of the real embedding model,
+so they run fast and don't need my PDFs or an API key -- same reasoning
+as my fraud-detection project's synthetic test data.
 
-## Deploying
+## CI/CD
 
-**API on Render:**
+Every push to `main` runs my tests and lint first. If those pass, it
+builds a Docker image, pushes it to GitHub Container Registry, and
+triggers a Render deploy of that exact image. I wanted build-once,
+deploy-that-artifact -- not a separate rebuild happening on the hosting
+side. See `.github/workflows/ci.yml` for the actual pipeline.
+
+## Deploying it myself (for reference)
+
+**API on Render, backed by GHCR:**
 1. Build the index locally (`python -m src.build_index`) and commit
    `data/index/chunks.json` + `data/index/embeddings.npy` to the repo
-   (raw PDFs stay out of git — see `.gitignore`).
-2. Push to GitHub.
-3. On Render: New → Web Service → connect this repo → Render auto-detects
-   the `Dockerfile`.
-4. Add `ANTHROPIC_API_KEY` as an environment variable in the Render
-   dashboard (Settings → Environment) — not in the repo.
-5. Deploy. Note your service URL (e.g. `https://your-app.onrender.com`).
+   (raw PDFs stay out of git -- see `.gitignore`).
+2. Push to GitHub. My GitHub Action builds the Docker image and pushes
+   it to `ghcr.io/kanjerih/rag-esg-report-qa`.
+3. I made the GHCR package public (GitHub profile -> Packages ->
+   package settings -> visibility) so Render can pull it without needing
+   registry credentials.
+4. In Render, I set the service's source to "Existing Image" pointing at
+   `ghcr.io/kanjerih/rag-esg-report-qa:latest`, instead of letting Render
+   build from the Dockerfile itself.
+5. Added `ANTHROPIC_API_KEY` as an environment variable in Render's
+   dashboard (Settings -> Environment) -- never in the repo.
+6. Added a Render Deploy Hook URL as a GitHub Actions secret
+   (`RENDER_DEPLOY_HOOK`), so every successful build on `main`
+   automatically triggers a redeploy of the freshly-pushed image.
 
 **Frontend on GitHub Pages:**
-1. Open `frontend/index.html` and change `API_BASE` to your real Render URL.
-2. Enable GitHub Pages for this repo (Settings → Pages → deploy from
-   the `frontend/` folder, or a `gh-pages` branch — either works for a
-   single static file).
-3. Your Q&A tool is live at `https://<username>.github.io/<repo>/`.
+1. `docs/index.html` has `API_BASE` pointed at my Render URL.
+2. GitHub Pages is set to deploy from `main`, folder `/docs` (this has
+   to be `/docs` specifically -- Pages only supports `/` or `/docs`, not
+   an arbitrary folder name, which is why this isn't called `frontend/`).
 
-Note: Render's free tier spins down after inactivity, so the first
-request after a while will be slow (~30s cold start) while it wakes up.
-Worth mentioning if you're demoing this live.
+Render's free tier spins down after inactivity, so the first request
+after a while is slow (~30-50s cold start) while it wakes back up --
+worth knowing if you're demoing this live and it seems to hang at first.
 
 ## Known limitations
 
-- **TOC/header-style chunks dilute retrieval** for facts embedded near
-  document navigation elements (confirmed on Pick n Pay's report). A
-  heuristic filter based on digit/punctuation ratios was tried and
-  abandoned — it couldn't reliably distinguish noise from legitimate
-  structured content (timelines, bullet lists). See the comment in
-  `chunking.py`.
-- **Flattened tables lose row/column structure** when extracted as plain
-  text, which can make precise numeric lookups (e.g. "how many female
-  board members in 2019") less reliable than prose-based facts.
-- **No re-ranking step** — retrieval relies purely on embedding cosine
-  similarity. A cross-encoder re-ranker would likely improve precision
-  further but was out of scope for this iteration.
+Things I found while testing this, that I'm documenting rather than
+quietly ignoring or claiming are solved:
+
+- **TOC/header-style chunks dilute retrieval** for facts sitting near
+  document navigation elements. I confirmed this on Pick n Pay's report
+  -- their real target ("Net zero carbon by 2050") was buried in a chunk
+  full of unrelated section headings and page numbers, and didn't rank
+  well for a direct question about it. I tried a heuristic filter based
+  on digit/punctuation ratios to catch and drop chunks like that before
+  embedding, but abandoned it -- it couldn't reliably tell TOC noise
+  apart from legitimate structured content like timelines and bullet
+  lists, without also misclassifying real data. See the comment in
+  `chunking.py` for the full reasoning.
+- **Flattened tables lose their row/column structure** when extracted as
+  plain text. A precise lookup like "how many female board members in
+  2019" is less reliable than a prose-based fact, since the number is
+  still in the chunk but no longer tied to its row/column.
+- **No re-ranking step.** Retrieval is pure embedding cosine similarity.
+  A cross-encoder re-ranker would probably sharpen precision further, but
+  I scoped it out of this iteration.
+- **Vague questions can under-retrieve.** I noticed "what is Sasol
+  emission" pulled less-specific chunks than "what is Sasol's emissions
+  reduction target" -- retrieval has no way to know how specific I
+  actually meant to be. When this happens, the system correctly says it
+  doesn't have enough information instead of guessing, or filling the
+  gap from the model's general training knowledge. I decided against
+  changing that: the whole point of building this instead of just asking
+  an LLM directly is that every answer is grounded in the actual report
+  text, not the model's possibly outdated or generic memory. Trading some
+  completeness for trustworthiness is the right call here.
+- ~~Free-tier hosting memory constraints~~ -- **fixed.** My first Render
+  deploy kept crashing under memory pressure the moment it loaded the
+  embedding model -- `torch` pulls in a GPU/CUDA build by default even
+  with no GPU available, and that alone can blow past the free tier's
+  512MB RAM. Forcing the CPU-only `torch` build in the Dockerfile fixed
+  it for good.
